@@ -1,7 +1,7 @@
 # tginplg
 
-This tool toggles between the two LG UltraGear monitor input methods
-(HDMI and DisplayPort) via the i2c DDC/CI functions exposed by NVIDIA's
-drivers.
+This tool toggles between the two LG (UltraGear, not tested in others)
+monitor input methods (HDMI and DisplayPort) using DDC/CI, via Linux
+i2c interface.
 
 WIP
