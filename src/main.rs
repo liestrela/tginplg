@@ -11,6 +11,7 @@ unsafe extern "C" {
     fn ioctl(fd: i32, op: u64, ...) -> i32;
 }
 
+#[derive(Debug)]
 struct SMB {
     bus_n: u32,
     s_file: fs::File
@@ -48,6 +49,9 @@ impl SMB {
     }
 
     pub fn is_lgmon(&mut self) -> bool {
+        /* for some reason, sometimes ioctl(2) is just reading shit from
+         * the i2c bus, so for now, i'll just read a couple of times to
+         * see if it works. TODO: find a better way to deal with this */
         for _ in 1..5 {
             let l = self.get_edid_byte(8).expect("edid read err");
             let g = self.get_edid_byte(9).expect("edid read err");
@@ -115,6 +119,8 @@ fn main() -> ExitCode {
     let Some(bus) = search_smb() else {
         return ExitCode::FAILURE;
     };
+
+    println!("found lg bus {:?}", bus);
 
     todo!("send value for vcp feature")
 }
