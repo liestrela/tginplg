@@ -1,5 +1,15 @@
 use std::fs;
 use std::path::PathBuf;
+use std::os::fd::AsRawFd;
+use std::io::{Read, Write};
+use std::process::ExitCode;
+
+const VENDOR_LG: [u8; 2] = [0x1e, 0x6d]; /* LG EDID magic number */
+
+/* libc functions via ffi */
+unsafe extern "C" {
+    fn ioctl(fd: i32, op: u64, ...) -> i32;
+}
 
 struct SMB {
     bus_n: u32,
@@ -17,13 +27,37 @@ impl SMB {
         Ok(SMB { bus_n, s_file })
     }
 
-    pub fn is_lgmon(&self) -> bool {
-        unimplemented!()
+    fn set_slave_addr(&self, addr: u64) -> std::io::Result<()> {
+        /* 0x0703 is I2C_SLAVE, defined in linux/i2c-dev.h */
+        if unsafe { ioctl(self.s_file.as_raw_fd(), 0x0703, addr) } < 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(())
     }
-}
 
-fn bus_file() -> PathBuf {
-    unimplemented!()
+    fn get_edid_byte(&mut self, offset: u8) -> std::io::Result<u8> {
+        let mut byte = [0u8; 1];
+
+        /* EDID is accessible via the i2c bus at 0x50
+         * https://en.wikipedia.org/wiki/Extended_Display_Identification_Data */
+        let _ = self.set_slave_addr(0x50);
+        let _ = self.s_file.write_all(&[offset]);
+
+        let _ = self.s_file.read_exact(&mut byte);
+        Ok(byte[0])
+    }
+
+    pub fn is_lgmon(&mut self) -> bool {
+        for _ in 1..5 {
+            let l = self.get_edid_byte(8).expect("edid read err");
+            let g = self.get_edid_byte(9).expect("edid read err");
+
+            if [l, g] == VENDOR_LG {
+                return true;
+            }
+        }
+        false
+    }
 }
 
 /* working dir */
@@ -31,6 +65,10 @@ fn wd() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/tmp"))
+}
+
+fn bus_file() -> PathBuf {
+    wd().join("lg_monitor_i2c_bus")
 }
 
 fn is_smb(n: u32) -> bool {
@@ -73,6 +111,10 @@ fn search_smb() -> Option<SMB> {
     None
 }
 
-fn main() {
-    todo!()
+fn main() -> ExitCode {
+    let Some(bus) = search_smb() else {
+        return ExitCode::FAILURE;
+    };
+
+    todo!("send value for vcp feature")
 }
